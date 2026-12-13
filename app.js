@@ -1,5 +1,5 @@
 const STORAGE_KEY = "e-wallet-data-v1";
-const names = { overview: "Overview", transactions: "Transactions", income: "Money in", spending: "Spending", funnels: "Money funnels", recurring: "Monthly items", savings: "Savings goals", investments: "Investments", planner: "Purchase planner", settings: "Settings" };
+const names = { overview: "Dashboard", transactions: "Transactions", income: "Money in", spending: "Spending", funnels: "Money funnels", recurring: "Monthly items", savings: "Savings goals", investments: "Investments", planner: "Purchase planner", settings: "Settings" };
 const icons = {
   grid: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>',
   arrows: '<svg viewBox="0 0 24 24"><path d="M7 7h12l-3-3"/><path d="M17 17H5l3 3"/><path d="M19 7l-4 4"/><path d="M5 17l4-4"/></svg>',
@@ -62,7 +62,11 @@ function starterData() {
       { id: uid(), name: "Index fund", type: "ETF", invested: 3200, value: 3488, date: daysAgo(150) },
       { id: uid(), name: "Company shares", type: "Stocks", invested: 1850, value: 2035, date: daysAgo(92) }
     ],
-    recurringTransactions: [],
+    recurringTransactions: [
+      { id: uid(), name: "Rent", type: "expense", amount: 900, category: "Rent", dayOfMonth: 1, remindDaysBefore: 3, active: true, lastRecordedMonth: "" },
+      { id: uid(), name: "Electricity", type: "expense", amount: 86, category: "Utilities", dayOfMonth: 15, remindDaysBefore: 3, active: true, lastRecordedMonth: "" },
+      { id: uid(), name: "Internet", type: "expense", amount: 55, category: "Subscriptions", dayOfMonth: 22, remindDaysBefore: 1, active: true, lastRecordedMonth: "" }
+    ],
     reminderLog: {},
     funnelAlerts: {},
     funnels: [
@@ -322,79 +326,57 @@ function render() {
 }
 function renderOverview() {
   const mt = totals(monthTransactions());
-  const week = data.transactions.filter(t => (today - new Date(`${t.date}T00:00:00`)) / 86400000 < 7 && (today - new Date(`${t.date}T00:00:00`)) / 86400000 >= 0);
-  const weeklyTotals = totals(week);
-  const investGain = investmentsValue() - data.investments.reduce((s, h) => s + Number(h.invested), 0);
-  const savingsTarget = data.goals.reduce((sum, goal) => sum + Number(goal.target), 0);
-  const savingsProgress = savingsTarget ? Math.min(100, savingsTotal() / savingsTarget * 100) : 0;
-  const planTarget = data.plans.reduce((sum, plan) => sum + Number(plan.target), 0);
-  const planSaved = data.plans.reduce((sum, plan) => sum + Number(plan.saved), 0);
-  const monthName = today.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const firstWeekday = new Date(today.getFullYear(), today.getMonth(), 1).getDay();
-  const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-  const calendarDays = Array.from({ length: 42 }, (_, i) => {
-    const day = i - firstWeekday + 1;
-    return day >= 1 && day <= daysInMonth ? day : null;
-  });
-  const recurringDates = new Set((data.recurringTransactions || []).filter(item => item.active !== false).map(item => Number(item.dayOfMonth)).filter(day => day >= 1 && day <= 31));
-  const datedEvents = [
-    ...(data.goals || []).map(item => ({ name: item.name, date: item.due, kind: "Goal" })),
-    ...(data.plans || []).map(item => ({ name: item.name, date: item.due, kind: "Plan" })),
-    ...(data.recurringTransactions || []).filter(item => item.active !== false).map(item => {
-      const day = Math.min(Number(item.dayOfMonth) || 1, daysInMonth);
-      return { name: item.name, date: iso(new Date(today.getFullYear(), today.getMonth(), day)), kind: "Monthly" };
-    })
-  ].filter(item => item.date)
-   .map(item => ({ ...item, dateObject: new Date(`${item.date}T00:00:00`) }))
-   .filter(item => item.dateObject >= new Date(today.getFullYear(), today.getMonth(), today.getDate()))
-   .sort((a, b) => a.dateObject - b.dateObject)
-   .slice(0, 4);
-  const agenda = datedEvents.length ? datedEvents.map(item => {
-    const dateLabel = item.dateObject.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    return `<a class="overview-agenda-item" href="#${item.kind === "Monthly" ? "recurring" : item.kind === "Goal" ? "savings" : "planner"}" data-page="${item.kind === "Monthly" ? "recurring" : item.kind === "Goal" ? "savings" : "planner"}"><span class="overview-agenda-date">${dateLabel}</span><span class="overview-agenda-copy"><strong>${escapeHtml(item.name)}</strong><small>${item.kind} · on the horizon</small></span><span aria-hidden="true">›</span></a>`;
-  }).join("") : `<div class="overview-agenda-empty"><strong>Your month has breathing room.</strong><span>Add a goal or monthly item and it will appear here.</span></div>`;
-  return `${heading("", "Good things are growing, Erick.", "Here’s how your money is moving this month.")}
-    <section class="overview-feature-section" aria-label="Explore your money">
-      <div class="overview-feature-heading"><div><div class="eyebrow">CHOOSE YOUR NEXT CHAPTER</div><h2>There’s more than one way to grow.</h2></div><div class="overview-slider-controls"><button type="button" data-feature-slider="prev" aria-label="Previous featured item">←</button><button type="button" data-feature-slider="next" aria-label="Next featured item">→</button></div></div>
-      <div class="overview-feature-slider" role="region" aria-label="Savings, spending, investments, and purchase planner" aria-roledescription="carousel">
-        <div class="overview-feature-track">
-          <a class="overview-feature-card savings-feature" href="#savings" data-page="savings" aria-roledescription="slide" aria-label="1 of 4: Savings plan">
-            <span class="overview-feature-icon" aria-hidden="true">${icons.target}</span><span class="overview-feature-copy"><small>BUILD TOWARD WHAT MATTERS</small><strong>Savings plan</strong><em>${data.goals.length} ${data.goals.length === 1 ? "goal" : "goals"} · ${Math.round(savingsProgress)}% of targets</em><b>${money(savingsTotal())}<span> saved</span></b><span class="overview-feature-progress"><i style="width:${savingsProgress}%"></i></span></span><span class="overview-feature-arrow" aria-hidden="true">↗</span>
-          </a>
-          <a class="overview-feature-card spending-feature" href="#spending" data-page="spending" aria-roledescription="slide" aria-label="2 of 4: Spending summary">
-            <span class="overview-feature-icon" aria-hidden="true">${icons.down}</span><span class="overview-feature-copy"><small>WHERE THIS MONTH IS GOING</small><strong>Spending pulse</strong><em>A clear look at the everyday choices</em><b>${money(mt.expense)}<span> spent this month</span></b><span class="overview-feature-caption">${money(weeklyTotals.expense)} moved out in the last 7 days</span></span><span class="overview-feature-arrow" aria-hidden="true">↗</span>
-          </a>
-          <a class="overview-feature-card investments-feature" href="#investments" data-page="investments" aria-roledescription="slide" aria-label="3 of 4: Investments">
-            <span class="overview-feature-icon" aria-hidden="true">${icons.chart}</span><span class="overview-feature-copy"><small>GROW AT YOUR OWN PACE</small><strong>Investments</strong><em>${data.investments.length} ${data.investments.length === 1 ? "holding" : "holdings"} · ${investGain >= 0 ? "Growth" : "Change"} ${money(Math.abs(investGain))}</em><b>${money(investmentsValue())}<span> current value</span></b><span class="overview-feature-caption">See your portfolio at a glance</span></span><span class="overview-feature-arrow" aria-hidden="true">↗</span>
-          </a>
-          <a class="overview-feature-card planner-feature" href="#planner" data-page="planner" aria-roledescription="slide" aria-label="4 of 4: Purchase planner">
-            <span class="overview-feature-icon" aria-hidden="true">${icons.bag}</span><span class="overview-feature-copy"><small>PLAN THE GOOD STUFF</small><strong>Purchase planner</strong><em>${data.plans.length} ${data.plans.length === 1 ? "plan" : "plans"} in progress</em><b>${money(planSaved)}<span> of ${money(planTarget)} saved</span></b><span class="overview-feature-caption">Turn the things you want into doable goals</span></span><span class="overview-feature-arrow" aria-hidden="true">↗</span>
-          </a>
+  const week = totals(data.transactions.filter(t => withinDays(t.date, 7)));
+  const fixed = (data.recurringTransactions || []).filter(item => item.active !== false && item.type === "expense").reduce((sum, item) => sum + Number(item.amount), 0);
+  const safeToSpend = Math.max(0, mt.income - mt.expense - fixed);
+  const previousMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+  const previous = totals(monthTransactions(previousMonth));
+  const netNow = mt.income - mt.expense;
+  const netPrevious = previous.income - previous.expense;
+  const netChange = netNow - netPrevious;
+  const categoryTotals = {};
+  monthTransactions().filter(t => t.type === "expense").forEach(t => { categoryTotals[t.category] = (categoryTotals[t.category] || 0) + Number(t.amount); });
+  const topLeaks = Object.entries(categoryTotals).sort((a,b) => b[1] - a[1]).slice(0,3);
+  const soonBills = (data.recurringTransactions || []).filter(item => item.active !== false && item.type === "expense").slice().sort((a,b) => Number(a.dayOfMonth)-Number(b.dayOfMonth)).slice(0,3);
+  const monthName = today.toLocaleDateString(undefined, { month: "long" });
+  const bucketLimits = [
+    ["Rent & bills", "Rent", 900],
+    ["Food & groceries", "Food & dining", 3000],
+    ["Transport & out", "Transport", 1800],
+    ["Savings", "Savings", 1500]
+  ];
+  const bucketRows = bucketLimits.map(([label, category, limit]) => {
+    const spent = category === "Savings" ? 0 : monthTransactions().filter(t => t.type === "expense" && (category === "Rent" ? ["Rent","Home","Subscriptions"].includes(t.category) : t.category === category)).reduce((sum,t) => sum + Number(t.amount), 0);
+    const remaining = Math.max(0, limit - spent);
+    const percent = limit ? Math.min(100, spent / limit * 100) : 0;
+    return `<div class="safe-bucket"><div><span>${label}</span><strong>${money(remaining)} left</strong></div><div class="safe-track"><i style="width:${percent}%"></i></div></div>`;
+  }).join("");
+  const leakRows = topLeaks.length ? topLeaks.map(([name, amount]) => `<div class="month-leak"><span>${escapeHtml(name)}</span><strong>${money(amount)}</strong></div>`).join("") : `<div class="month-leak empty"><span>No spending leaks yet</span><strong>—</strong></div>`;
+  const billRows = soonBills.length ? soonBills.map(item => `<button class="due-bill" type="button" data-action="open-recurring"><span><i></i><strong>${escapeHtml(item.name)}</strong><small>Due on the ${Number(item.dayOfMonth)}${Number(item.dayOfMonth) % 10 === 1 ? "st" : Number(item.dayOfMonth) % 10 === 2 ? "nd" : Number(item.dayOfMonth) % 10 === 3 ? "rd" : "th"} · ${item.category}</small></span><b>${money(item.amount)}</b></button>`).join("") : `<button class="due-bill" type="button" data-action="open-recurring"><span><i></i><strong>No bills set</strong><small>Add your first monthly item</small></span><b>+</b></button>`;
+  return `${heading("", "Good morning, Erick.", "Here’s what’s safe to use — and what needs attention.")}
+    <section class="home-hero-grid" aria-label="Money overview">
+      <div class="safe-spend-card">
+        <div class="safe-spend-header"><div><span>SAFE TO SPEND</span><small>After bills and fixed commitments</small></div><button class="text-link" type="button" data-action="open-funnels">View buckets</button></div>
+        <div class="safe-spend-value">${money(safeToSpend)}</div>
+        <div class="safe-buckets">${bucketRows}</div>
+      </div>
+      <div class="quick-log-card">
+        <div class="quick-log-header"><div><span>QUICK LOG</span><small>Usually under 10 seconds</small></div><button class="quick-add-round" type="button" data-action="transaction" aria-label="Add a custom transaction">+</button></div>
+        <div class="quick-actions">
+          <button type="button" data-action="quick-expense" data-id="Lunch|Food & dining"><span>🍽</span><strong>Lunch</strong></button>
+          <button type="button" data-action="quick-expense" data-id="Ride|Transport"><span>🚕</span><strong>Ride</strong></button>
+          <button type="button" data-action="quick-expense" data-id="Groceries|Groceries"><span>🛒</span><strong>Groceries</strong></button>
+          <button type="button" data-action="income" data-id="Income|Other income"><span>＋</span><strong>Income</strong></button>
         </div>
+        <div class="wallet-account-strip"><span>Accounts</span><b>Cash</b><b>Bank</b><b>Mobile money</b></div>
       </div>
     </section>
-    <section class="overview-at-glance" aria-label="Your money at a glance">
-      <div class="overview-at-glance-heading"><div><div class="eyebrow">YOUR MONEY, AT A GLANCE</div><h2>The month in a few numbers.</h2></div></div>
-      <div class="cards-grid overview-metric-grid">
-        ${metric("Money in", money(mt.income), "All income recorded this month", "wallet", "income")}
-        ${metric("Income this month", money(mt.income), `<span class="positive">↗</span> ${money(weeklyTotals.income)} in the last 7 days`, "up", "transactions", "income")}
-        ${metric("Spending this month", money(mt.expense), `<span class="negative">↘</span> ${money(weeklyTotals.expense)} in the last 7 days`, "down", "spending")}
-        ${metric("Savings & investments", money(savingsTotal() + investmentsValue()), `<span class="positive">↗</span> ${money(investGain)} investment growth`, "target", "savings")}
-      </div>
+    <section class="home-detail-grid" aria-label="Bills, goals and monthly review">
+      <div class="upcoming-panel"><div class="home-panel-header"><div><span>COMING UP</span><h2>Bills to watch</h2></div><button class="text-link" type="button" data-action="open-recurring">Manage</button></div><div class="due-bills">${billRows}</div></div>
+      <div class="goals-panel"><div class="home-panel-header"><div><span>PROTECTED MONEY</span><h2>Goal buckets</h2></div><button class="text-link" type="button" data-action="open-savings">View all</button></div><div class="goal-bucket-list">${(data.goals || []).slice(0,3).map(goal=>`<button class="goal-bucket" type="button" data-action="contribute-goal" data-id="${goal.id}"><span>${escapeHtml(goal.icon || "✳")}</span><div><strong>${escapeHtml(goal.name)}</strong><small>${money(goal.saved)} of ${money(goal.target)}</small><i><b style="width:${goal.target ? Math.min(100,goal.saved/goal.target*100):0}%"></b></i></div></button>`).join("") || `<button class="goal-bucket" type="button" data-action="goal"><span>＋</span><div><strong>Create a goal</strong><small>Protect your next target</small></div></button>`}</div></div>
+      <div class="month-panel"><div class="home-panel-header"><div><span>${monthName.toUpperCase()} WRAP</span><h2>Where money went</h2></div><button class="text-link" type="button" data-action="open-spending">Review</button></div><div class="month-leaks">${leakRows}</div><div class="month-net ${netChange >= 0 ? "positive" : "negative"}"><span>Net cash change</span><strong>${netChange >= 0 ? "↑" : "↓"} ${money(Math.abs(netChange))} vs last month</strong></div></div>
     </section>
-    <section class="overview-calendar" aria-label="Month and upcoming money dates">
-      <div class="overview-calendar-month">
-        <div class="overview-calendar-header"><div><span>THE MONTH AT A GLANCE</span><h2>${monthName}</h2></div><time datetime="${iso(today)}">${today.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</time></div>
-        <div class="overview-calendar-grid" aria-label="${monthName}">
-          ${["S","M","T","W","T","F","S"].map(day => `<span class="overview-calendar-weekday">${day}</span>`).join("")}
-          ${calendarDays.map(day => day ? `<span class="overview-calendar-day ${day === today.getDate() ? "today" : ""} ${recurringDates.has(day) ? "has-event" : ""}" ${day === today.getDate() ? 'aria-current="date"' : ""}>${day}</span>` : `<span class="overview-calendar-day blank"></span>`).join("")}
-        </div>
-      </div>
-      <div class="overview-agenda">
-        <div class="overview-agenda-header"><div><span>COMING UP</span><h2>A few dates to keep close.</h2></div><button class="text-link" data-action="open-recurring">Monthly items</button></div>
-        <div class="overview-agenda-list">${agenda}</div>
-      </div>
-    </section>`;
+    <button class="investment-lowkey" type="button" data-action="open-investments"><span>${icons.chart}</span><span><small>OPTIONAL</small><strong>Investments</strong></span><b>${money(investmentsValue())}</b><em>›</em></button>`;
 }
 function renderCashflow() {
   const month = totals(monthTransactions());
@@ -668,9 +650,24 @@ function handleAction(action, id) {
   if (action === "open-transactions") return setPage("transactions");
   if (action === "open-savings") return setPage("savings");
   if (action === "open-recurring") return setPage("recurring");
+  if (action === "open-spending") return setPage("spending");
+  if (action === "open-investments") return setPage("investments");
   if (action === "open-funnels") return setPage("funnels");
   if (action === "open-settings") return setPage("settings");
   if (action === "transaction") return openModal("transaction");
+  if (action === "quick-expense") {
+    openModal("transaction");
+    const [name, category] = String(id || "").split("|");
+    const nameField = document.getElementById("entry-name");
+    const typeField = document.getElementById("entry-type");
+    const categoryField = document.getElementById("entry-category");
+    const amountField = document.getElementById("entry-amount");
+    if (nameField) nameField.value = name || "";
+    if (typeField) typeField.value = "expense";
+    if (categoryField) categoryField.value = category || "Other";
+    if (amountField) amountField.focus();
+    return;
+  }
   if (action === "income") { openModal("transaction"); const type = document.getElementById("entry-type"); if (type) type.value = "income"; return; }
   if (action === "upload-transaction") return openModal("transaction");
   if (action === "recurring") return openModal("recurring");
@@ -713,7 +710,7 @@ document.getElementById("appContent").addEventListener("click", e => {
 function openModal(kind, id) {
   if (kind === "transaction") pendingTransactionImage = "";
   const templates = {
-    transaction: { title: "Add a transaction", subtitle: "Add it manually or choose a photo for automatic details.", fields: `<div class="field full"><label for="transaction-image">Choose from photos</label><input id="transaction-image" name="image" type="file" accept="image/*"><div id="transaction-image-status" class="image-status">Choose a receipt or transaction screenshot from your photos.</div><img id="transaction-image-preview" class="transaction-image-preview" alt="Transaction preview" hidden></div><div class="field full"><label for="entry-name">What was it?</label><input id="entry-name" name="name" required maxlength="60" placeholder="e.g. Weekly groceries"></div><div class="field"><label for="entry-type">Type</label><select id="entry-type" name="type"><option value="expense">Expense</option><option value="income">Income</option></select></div><div class="field"><label for="entry-amount">Amount</label><input id="entry-amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div><div class="field"><label for="entry-category">Category</label><select id="entry-category" name="category"><option>Food & dining</option><option>Groceries</option><option>Rent</option><option>Home</option><option>Transport</option><option>Shopping</option><option>Health</option><option>Subscriptions</option><option>Entertainment</option><option>Salary</option><option>Other income</option><option>Other</option></select></div><div class="field"><label for="entry-date">Date</label><input id="entry-date" name="date" type="date" value="${iso(today)}" required></div>` },
+    transaction: { title: "Add a transaction", subtitle: "Add it manually or choose a photo for automatic details.", fields: `<div class="field full"><label for="transaction-image">Choose from photos</label><input id="transaction-image" name="image" type="file" accept="image/*"><div id="transaction-image-status" class="image-status">Choose a receipt or transaction screenshot from your photos.</div><img id="transaction-image-preview" class="transaction-image-preview" alt="Transaction preview" hidden></div><div class="field full"><label for="entry-name">What was it?</label><input id="entry-name" name="name" required maxlength="60" placeholder="e.g. Weekly groceries"></div><div class="field"><label for="entry-type">Type</label><select id="entry-type" name="type"><option value="expense">Expense</option><option value="income">Income</option></select></div><div class="field"><label for="entry-amount">Amount</label><input id="entry-amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div><div class="field"><label for="entry-category">Category</label><select id="entry-category" name="category"><option>Food & dining</option><option>Groceries</option><option>Rent</option><option>Home</option><option>Transport</option><option>Shopping</option><option>Health</option><option>Subscriptions</option><option>Entertainment</option><option>Salary</option><option>Other income</option><option>Other</option></select></div><div class="field"><label for="entry-account">Account / wallet</label><select id="entry-account" name="account"><option>Cash</option><option>Bank</option><option>Mobile money</option></select></div><div class="field"><label for="entry-date">Date</label><input id="entry-date" name="date" type="date" value="${iso(today)}" required></div>` },
     recurring: { title: "Add a monthly item", subtitle: "Set a reminder for a bill or income you expect every month.", fields: `<div class="field full"><label for="recurring-name">What happens each month?</label><input id="recurring-name" name="name" required maxlength="60" placeholder="e.g. Internet bill"></div><div class="field"><label for="recurring-type">Type</label><select id="recurring-type" name="type"><option value="expense">Expense</option><option value="income">Income</option></select></div><div class="field"><label for="recurring-amount">Amount</label><input id="recurring-amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div><div class="field"><label for="recurring-category">Category</label><select id="recurring-category" name="category"><option>Home</option><option>Utilities</option><option>Subscriptions</option><option>Transport</option><option>Food & dining</option><option>Salary</option><option>Other income</option><option>Other</option></select></div><div class="field"><label for="recurring-day">Due day of month</label><input id="recurring-day" name="dayOfMonth" type="number" min="1" max="31" step="1" required value="1"></div><div class="field full"><label for="recurring-reminder">Remind me</label><select id="recurring-reminder" name="remindDaysBefore"><option value="0">On the due day</option><option value="1" selected>1 day before</option><option value="3">3 days before</option><option value="7">7 days before</option></select></div>` },
     goal: { title: "Create a savings goal", subtitle: "Give your future plans a place to grow.", fields: `<div class="field full"><label for="goal-name">What are you saving for?</label><input id="goal-name" name="name" required maxlength="50" placeholder="e.g. Emergency fund"></div><div class="field"><label for="goal-target">Target amount</label><input id="goal-target" name="target" type="number" min="0.01" step="0.01" required placeholder="0.00"></div><div class="field"><label for="goal-saved">Already saved</label><input id="goal-saved" name="saved" type="number" min="0" step="0.01" value="0"></div><div class="field"><label for="goal-date">Target date</label><input id="goal-date" name="due" type="date" value="${addMonths(6)}" required></div><div class="field"><label for="goal-icon">Little symbol</label><select id="goal-icon" name="icon"><option value="✳">✳ A fresh start</option><option value="✈">✈ A trip</option><option value="⌂">⌂ A home</option><option value="☂">☂ A safety net</option><option value="♫">♫ Something fun</option><option value="⌘">⌘ A new gadget</option></select></div>` },
     investment: { title: "Add an investment", subtitle: "Keep your portfolio in one simple view.", fields: `<div class="field full"><label for="investment-name">Investment name</label><input id="investment-name" name="name" required maxlength="50" placeholder="e.g. Global index fund"></div><div class="field"><label for="investment-type">Type</label><select id="investment-type" name="type"><option>ETF</option><option>Stocks</option><option>Bonds</option><option>Crypto</option><option>Other</option></select></div><div class="field"><label for="investment-date">Date added</label><input id="investment-date" name="date" type="date" value="${iso(today)}" required></div><div class="field"><label for="investment-invested">Amount invested</label><input id="investment-invested" name="invested" type="number" min="0.01" step="0.01" required placeholder="0.00"></div><div class="field"><label for="investment-value">Current value</label><input id="investment-value" name="value" type="number" min="0" step="0.01" required placeholder="0.00"></div>` },
@@ -744,7 +741,7 @@ function openModal(kind, id) {
     const setValue = (selector, value) => { const field = document.querySelector(selector); if (field) field.value = value ?? ""; };
     if (editType === "transaction") {
       pendingTransactionImage = item.image || "";
-      setValue("#entry-name", item.name); setValue("#entry-type", item.type); setValue("#entry-amount", item.amount); setValue("#entry-category", item.category); setValue("#entry-date", item.date);
+      setValue("#entry-name", item.name); setValue("#entry-type", item.type); setValue("#entry-amount", item.amount); setValue("#entry-category", item.category); setValue("#entry-account", item.account || "Cash"); setValue("#entry-date", item.date);
       if (item.image) { const preview = document.getElementById("transaction-image-preview"); if (preview) { preview.src = item.image; preview.hidden = false; } }
     } else if (editType === "recurring") {
       setValue("#recurring-name", item.name); setValue("#recurring-type", item.type); setValue("#recurring-amount", item.amount); setValue("#recurring-category", item.category); setValue("#recurring-day", item.dayOfMonth); setValue("#recurring-reminder", item.remindDaysBefore);
@@ -767,7 +764,7 @@ function closeModal() {
 }
 function submitForm(kind, form) {
   const v = Object.fromEntries(form.entries());
-  const amount = Number(v.amount || v.target);
+  const amount = Number(v.amount ?? v.target ?? v.limit ?? v.invested);
   if (v.name !== undefined && !v.name.trim()) { showToast("Please add a name before saving."); return; }
   if (!kind.startsWith("edit-") && (!Number.isFinite(amount) || amount <= 0)) { showToast("Please enter an amount greater than zero."); return; }
   if (kind.startsWith("edit-")) {
@@ -775,7 +772,7 @@ function submitForm(kind, form) {
     const id = v.id;
     if (editType === "transaction") {
       const item = data.transactions.find(entry => entry.id === id);
-      if (item) Object.assign(item, { name: v.name.trim(), type: v.type, amount, date: v.date, category: v.category, image: pendingTransactionImage || item.image || "" });
+      if (item) Object.assign(item, { name: v.name.trim(), type: v.type, amount, date: v.date, category: v.category, account: v.account || "Cash", image: pendingTransactionImage || item.image || "" });
     } else if (editType === "recurring") {
       const item = data.recurringTransactions.find(entry => entry.id === id);
       const dayOfMonth = Number(v.dayOfMonth);
@@ -802,7 +799,7 @@ function submitForm(kind, form) {
     saveData(); closeModal(); render(); showToast("Changes saved.");
     return;
   }
-  if (kind === "transaction") data.transactions.push({ id: uid(), name: v.name.trim(), type: v.type, amount, date: v.date, category: v.category, note: "", image: pendingTransactionImage || "" });
+  if (kind === "transaction") data.transactions.push({ id: uid(), name: v.name.trim(), type: v.type, amount, date: v.date, category: v.category, account: v.account || "Cash", note: "", image: pendingTransactionImage || "" });
   if (kind === "recurring") {
     const dayOfMonth = Number(v.dayOfMonth);
     if (!Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) { showToast("Choose a due day between 1 and 31."); return; }
